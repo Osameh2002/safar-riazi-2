@@ -1,0 +1,35 @@
+# Legal & Reference Protection (Strictly Forbidden in Public Git)
+*.pdf
+*.PDF
+docs/reference_private/
+**/reference_private/
+
+# Secrets, Keys, and Environment Files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.secret
+secrets/
+*credentials*.json
+
+# Build, QA Artifacts & Dependencies
+qa_artifacts/
+node_modules/
+dist/
+coverage/
+.vite/
+*.tsbuildinfo
+
+# Logs & OS/Editor Noise
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/*.local
+.idea/

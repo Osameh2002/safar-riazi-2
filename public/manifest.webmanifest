@@ -1,0 +1,21 @@
+{
+  "name": "سفر ریاضی دوم",
+  "short_name": "ریاضی دوم",
+  "description": "بازی آموزشی شاداب، لمسی و آفلاین برای ریاضی پایه دوم ابتدایی",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#e6f6ff",
+  "theme_color": "#0ea5e9",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

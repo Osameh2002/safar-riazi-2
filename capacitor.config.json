@@ -1,0 +1,14 @@
+{
+  "appId": "io.github.safarriazi2.app",
+  "appName": "سفر ریاضی دوم",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  }
+}

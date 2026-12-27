@@ -1,0 +1,21 @@
+{
+  "name": "safar-riazi-2",
+  "version": "1.0.0",
+  "private": false,
+  "description": "سفر ریاضی دوم — بازی آموزشی متن‌باز، موبایل‌محور و آفلاین برای ریاضی پایه دوم ابتدایی ایران",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "typecheck": "node node_modules/typescript/bin/tsc --noEmit",
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/build.mjs && node --test",
+    "budget": "node scripts/check-budget.mjs",
+    "dev": "node scripts/dev-server.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.3"
+  }
+}
