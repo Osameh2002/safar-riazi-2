@@ -29,63 +29,63 @@ jobs:
       - name: Setup Android SDK & NDK r28+ (16 KB page-size ready)
         shell: bash
         run: |
-          set -euo pipefail
+          set -uo pipefail
 
-          # 1) Resolve the Android SDK root on the runner (no hardcoded assumptions)
-          ANDROID_SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          if [ ! -d "$ANDROID_SDK" ]; then
-            for c in /usr/local/lib/android/sdk /opt/android-sdk "$HOME/android-sdk"; do
-              if [ -d "$c" ]; then ANDROID_SDK="$c"; break; fi
-            done
-          fi
+          # 1) Resolve the Android SDK root (works even if ANDROID_HOME is not exported to this step)
+          ANDROID_SDK=""
+          for base in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" /usr/local/lib/android/sdk /opt/android-sdk "$HOME/android-sdk"; do
+            if [ -n "$base" ] && [ -d "$base" ]; then ANDROID_SDK="$base"; break; fi
+          done
+          if [ -z "$ANDROID_SDK" ]; then echo "::error::Android SDK root not found"; exit 1; fi
           echo "ANDROID_SDK=$ANDROID_SDK"
 
-          # 2) Locate sdkmanager dynamically (prefer cmdline-tools/latest, else newest version dir)
+          # 2) Locate sdkmanager dynamically (prefer cmdline-tools/latest, else newest cmdline-tools dir)
           SDKMANAGER=""
-          for cand in \
-            "$ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager" \
-            $(ls -1d "$ANDROID_SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -n 1); do
-            if [ -x "$cand" ]; then SDKMANAGER="$cand"; break; fi
-          done
-          if [ -z "$SDKMANAGER" ]; then
+          if [ -x "$ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager"
+          else
+            SDKMANAGER="$(ls -1d "$ANDROID_SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -n 1 || true)"
+          fi
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
             echo "::error::sdkmanager not found under $ANDROID_SDK/cmdline-tools/*/bin"
             exit 1
           fi
           echo "SDKMANAGER=$SDKMANAGER"
 
           # 3) Accept licenses; NEVER install the removed legacy 'tools' package
-          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_SDK" --licenses >/dev/null 2>&1 || true
 
           # 4) Detect the latest STABLE platform + matching build-tools from real sdkmanager --list output
-          LIST="$("$SDKMANAGER" --list 2>/dev/null || true)"
-
-          PLAT=$(printf '%s\n' "$LIST" | grep -Eo 'platforms;android-[0-9]+' | sed -E 's/.*android-//' | sort -nu | tail -n 1)
+          LIST="$("$SDKMANAGER" --sdk_root="$ANDROID_SDK" --list 2>/dev/null || true)"
+          PLAT="$(printf '%s\n' "$LIST" | grep -Eo 'platforms;android-[0-9]+' | sed -E 's/.*android-//' | sort -nu | tail -n 1 || true)"
           if [ -z "$PLAT" ]; then echo "::error::could not detect a platforms;android-* package"; exit 1; fi
           PLAT_PKG="platforms;android-${PLAT}"
 
-          BT=$(printf '%s\n' "$LIST" | grep -Eo "build-tools;${PLAT}\.[0-9]+\.[0-9]+" | sort -V | tail -n 1)
+          BT="$(printf '%s\n' "$LIST" | grep -Eo "build-tools;${PLAT}\.[0-9]+\.[0-9]+" | sort -V | tail -n 1 || true)"
           if [ -z "$BT" ]; then
-            BTMIN=$(printf '%s\n' "$LIST" | grep -Eo 'build-tools;[0-9]+\.[0-9]+\.[0-9]+' | sed -E 's/.*build-tools;//' | awk -F. -v p="$PLAT" '$1<=p' | sort -V | tail -n 1)
+            BTMIN="$(printf '%s\n' "$LIST" | grep -Eo 'build-tools;[0-9]+\.[0-9]+\.[0-9]+' | sed -E 's/.*build-tools;//' | awk -F. -v p="$PLAT" '$1<=p' | sort -V | tail -n 1 || true)"
             if [ -n "$BTMIN" ]; then BT="build-tools;${BTMIN}"; fi
           fi
           if [ -z "$BT" ]; then echo "::error::could not detect a build-tools package"; exit 1; fi
 
-          # 5) NDK r28+ : reuse an installed 28.* if present, otherwise install latest stable 28.* (no rc/beta)
+          # 5) NDK r28+ : reuse an installed 28.* if present, otherwise latest stable 28.* (skip rc/beta). Optional.
           NDK_DIR="$(ls -1d "$ANDROID_SDK"/ndk/28.* 2>/dev/null | sort -V | tail -n 1 || true)"
           NDK_PKG=""
           if [ -z "$NDK_DIR" ]; then
-            NDK_VER=$(printf '%s\n' "$LIST" | grep -Eo 'ndk;28\.[0-9]+\.[0-9]+' | sed -E 's/.*ndk;//' | grep -vE 'rc|beta|alpha' | sort -V | tail -n 1)
+            NDK_VER="$(printf '%s\n' "$LIST" | grep -Eo 'ndk;28\.[0-9]+\.[0-9]+' | sed -E 's/.*ndk;//' | grep -vE 'rc|beta|alpha' | sort -V | tail -n 1 || true)"
             if [ -n "$NDK_VER" ]; then
               NDK_PKG="ndk;${NDK_VER}"
               NDK_DIR="$ANDROID_SDK/ndk/${NDK_VER}"
             fi
           fi
 
-          # 6) Install only modern, detected packages
+          # 6) Install only modern, detected packages; fail loudly if the install itself errors
           if [ -n "$NDK_PKG" ]; then
-            "$SDKMANAGER" platform-tools "$PLAT_PKG" "$BT" "$NDK_PKG"
+            echo "Installing: platform-tools $PLAT_PKG $BT $NDK_PKG"
+            "$SDKMANAGER" --sdk_root="$ANDROID_SDK" platform-tools "$PLAT_PKG" "$BT" "$NDK_PKG" || { echo "::error::sdkmanager install failed"; exit 1; }
           else
-            "$SDKMANAGER" platform-tools "$PLAT_PKG" "$BT"
+            echo "Installing: platform-tools $PLAT_PKG $BT (no stable NDK 28.* detected; continuing without NDK)"
+            "$SDKMANAGER" --sdk_root="$ANDROID_SDK" platform-tools "$PLAT_PKG" "$BT" || { echo "::error::sdkmanager install failed"; exit 1; }
           fi
 
           # 7) Export env + PATH for later steps
@@ -97,9 +97,7 @@ jobs:
           fi
           echo "$ANDROID_SDK/platform-tools" >> "$GITHUB_PATH"
 
-          echo "Resolved Android platform: android-${PLAT}"
-          echo "Resolved build-tools: ${BT}"
-          echo "Resolved NDK dir: ${NDK_DIR:-none}"
+          echo "Resolved platform: android-${PLAT} | build-tools: ${BT} | NDK: ${NDK_DIR:-none}"
 
       - name: Verify web build, tests & budgets
         run: |
